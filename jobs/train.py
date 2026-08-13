@@ -11,8 +11,17 @@ Two fixed paths make that work, and both spellings are load-bearing:
 Everything else is ordinary scikit-learn. There are no FlashML imports: the
 contract is CLI flags in, metrics.json out.
 
-A task has no network. The census CSV is already on disk at /work/data/census/
-because the host agent fetched it from Hugging Face before the sandbox closed.
+A task has no network. The census CSV is already on disk under the work
+directory because the host agent fetched it from Hugging Face before the run
+started.
+
+`/work` is a naming convention, not a guaranteed mount. On the container
+tiers it really is /work; on the trusted tier (Colab, RunPod pods — hosts
+that cannot nest Docker) there is no container, and the agent says where the
+work directory actually is through FLASHML_WORK_DIR. A workload that
+hardcodes /work writes to the host's root filesystem as root, exits 0, and
+fails its attempt with "produced no metrics.json" — which is exactly what
+this script did five times on a pod before this paragraph was written.
 
 On sizing: an SGD classifier converges on this table in well under a second,
 which leaves no run to interrupt. A small MLP over many epochs is genuinely
@@ -23,6 +32,7 @@ matrix, so writing one every epoch would produce gigabytes of JSON.
 
 import argparse
 import json
+import os
 import time
 from pathlib import Path
 
@@ -125,12 +135,15 @@ def write_checkpoint(ckpt_dir: Path, epoch: int, accuracy: float, model) -> None
 
 
 def main() -> None:
+    # The agent's contract: on no-container tiers this points at the real
+    # work directory. Defaulting to /work keeps container tiers byte-identical.
+    work = os.environ.get("FLASHML_WORK_DIR", "/work")
+
     parser = argparse.ArgumentParser()
-    parser.add_argument("--out", default="/work/out")
-    parser.add_argument("--data", default="/work/data/census")
-    # Overridable so the resume path can be exercised OUTSIDE /work. The
-    # default is the real one; nothing about production behaviour changes.
-    parser.add_argument("--resume", default="/work/inputs/resume.json")
+    parser.add_argument("--out", default=f"{work}/out")
+    parser.add_argument("--data", default=f"{work}/data/census")
+    # Overridable so the resume path can be exercised outside the work dir.
+    parser.add_argument("--resume", default=f"{work}/inputs/resume.json")
     parser.add_argument("--epochs", type=int, default=900)
     parser.add_argument("--checkpoint-every", type=int, default=50)
     parser.add_argument("--seed", type=int, default=7)
