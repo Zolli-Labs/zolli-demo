@@ -36,6 +36,10 @@ datasets:
 # the 10 checkpoints a real run relayed on 2026-08-12.
 args:
   - --epochs
-  - "900"
+  - "120"
   - --checkpoint-every
-  - "50"
+  - "20"
+  # Small net: this branch is sized for a LAPTOP, including an Apple Silicon
+  # one running the amd64-only curated image under emulation.
+  - --hidden
+  - "32,16"

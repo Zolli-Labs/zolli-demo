@@ -133,6 +133,10 @@ def main() -> None:
     parser.add_argument("--resume", default="/work/inputs/resume.json")
     parser.add_argument("--epochs", type=int, default=900)
     parser.add_argument("--checkpoint-every", type=int, default=50)
+    # Net size as a flag so a branch can pick one that suits its host.
+    # An amd64-only image on an arm64 laptop runs under emulation at
+    # roughly 1% of native speed, and a 256x128 net is unusable there.
+    parser.add_argument("--hidden", default="256,128")
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()
 
@@ -147,7 +151,8 @@ def main() -> None:
 
     start_epoch, coefs, intercepts = load_resume(Path(args.resume), ckpt_dir)
 
-    model = MLPClassifier(hidden_layer_sizes=(256, 128), random_state=args.seed)
+    hidden = tuple(int(x) for x in args.hidden.split(",") if x.strip())
+    model = MLPClassifier(hidden_layer_sizes=hidden, random_state=args.seed)
     # Prime the estimator so partial_fit continues rather than restarts, and so
     # the weight matrices exist before we overwrite them.
     model.partial_fit(x_train[:2], y_train[:2], classes=CLASSES)
@@ -186,6 +191,7 @@ def main() -> None:
         "train_rows": int(x_train.shape[0]),
         "test_rows": int(x_test.shape[0]),
         "features": int(x_train.shape[1]),
+        "hidden_layer_sizes": list(hidden),
         "wall_seconds": round(time.time() - began, 2),
     }
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2))
