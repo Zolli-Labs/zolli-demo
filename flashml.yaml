@@ -36,6 +36,17 @@ datasets:
 # the 10 checkpoints a real run relayed on 2026-08-12.
 args:
   - --epochs
-  - "900"
+  - "120"
   - --checkpoint-every
-  - "50"
+  - "20"
+
+# THE POINT OF THIS BRANCH. `main` is one task, so it can only ever occupy one
+# machine no matter how many are online -- there is nothing to spread. A sweep
+# makes one task PER COMBINATION, and independent tasks are what a fleet
+# actually parallelises.
+#
+# 3 net sizes x 2 seeds = 6 tasks. Each gets its own `--hidden <v> --seed <v>`
+# appended to the args above, so the entrypoint needs no changes at all.
+sweep:
+  hidden: ["32,16", "64,32", "128,64"]
+  seed: [7, 13]
