@@ -1,0 +1,41 @@
+version: 1
+name: census-income-resumable
+
+# numpy, pandas, sklearn, scipy, joblib. Nothing else is importable, and
+# preflight checks every import in the entrypoint against this list at submit
+# time rather than letting it fail on somebody else's machine an hour later.
+#
+# Deliberately NOT pytorch-cuda: this job is meant to run anywhere, including
+# a laptop, because the story is that the work survives losing the machine —
+# not that the machine was fast.
+image: sklearn
+entrypoint: jobs/train.py
+
+# The host agent fetches this BEFORE the sandbox closes. The task itself has
+# no network: it cannot pip install, and it cannot call load_dataset(). By the
+# time train.py starts, adult.csv is simply on disk.
+#
+# Hugging Face over a bucket because egress is free and CDN-backed, the tree
+# API gives a real sha256 per file, and anonymous rate limits are applied PER
+# IP — so a fleet spread across the internet gets a separate budget per
+# machine instead of sharing one.
+#
+# CSV and not parquet on purpose: the sklearn image has no pyarrow, so
+# pandas.read_parquet would fail at runtime even though preflight passes.
+datasets:
+  - name: census
+    source: hf://scikit-learn/adult-census-income
+
+# Measured, not guessed: 150 epochs took 15.5s on an M-series laptop, so 900
+# is about 90 seconds — a run with a middle, which is what killing the machine
+# partway needs.
+#
+# Checkpoint frequency is deliberately NOT every epoch. The state is a weight
+# matrix; at 600 KB a checkpoint, one per epoch would be half a gigabyte of
+# JSON. Every 50 gives 18 checkpoints and ~11 MB, which is the same order as
+# the 10 checkpoints a real run relayed on 2026-08-12.
+args:
+  - --epochs
+  - "900"
+  - --checkpoint-every
+  - "50"
